@@ -56,7 +56,7 @@ class CongestionRoutingGame:
             self.cost_function = cost_function
             
         # Generate all possible strategy profiles (only for smaller games)
-        if num_agents * num_routes < 1000:  # Limit to prevent memory issues
+        if num_routes ** num_agents <= 100_000 and num_agents * num_routes ** num_agents <= 500_000:  # Bound exponential enumeration
             self.strategy_profiles = list(product(range(num_routes), repeat=num_agents))
         else:
             self.strategy_profiles = None  # Will compute on demand for large games
@@ -103,7 +103,7 @@ class CongestionRoutingGame:
             else:
                 # For n-agent games (n > 2), store costs for each strategy profile
                 costs = {}
-                for profile in self.strategy_profiles:
+                for profile in (self.strategy_profiles or []):
                     # Count agents on each route
                     route_counts = [0] * self.num_routes
                     for route_choice in profile:
@@ -314,8 +314,10 @@ class CongestionRoutingGame:
         # Get Nash equilibrium
         if self.num_agents == 2:
             nash_results = self.solve_two_agent_game()
-            nash_total_cost = sum([eq['expected_cost_player1'] + eq['expected_cost_player2'] 
-                                 for eq in nash_results]) / len(nash_results)
+            if not nash_results:
+                raise RuntimeError('No equilibrium returned by support enumeration')
+            nash_total_cost = max(eq['expected_cost_player1'] + eq['expected_cost_player2']
+                                  for eq in nash_results)
         else:
             nash_results = self.best_response_dynamics()
             nash_total_cost = nash_results['total_cost']
@@ -324,7 +326,10 @@ class CongestionRoutingGame:
         social_opt = self.calculate_social_optimum()
         
         # Calculate price of anarchy
-        price_of_anarchy = nash_total_cost / social_opt['total_cost']
+        price_of_anarchy = (nash_total_cost / social_opt['total_cost']
+                            if social_opt['total_cost'] > 0 else None)
+        scope = ('maximum over enumerated two-agent equilibria; degenerate games may be incomplete'
+                 if self.num_agents == 2 else 'single observed equilibrium / computed optimum; not a global PoA')
         
         comparison = {
             'nash_equilibrium': nash_results,
@@ -332,12 +337,13 @@ class CongestionRoutingGame:
             'nash_total_cost': nash_total_cost,
             'social_optimal_cost': social_opt['total_cost'],
             'price_of_anarchy': price_of_anarchy,
+            'price_of_anarchy_scope': scope,
             'efficiency_loss': nash_total_cost - social_opt['total_cost']
         }
         
         print(f"Nash Equilibrium total cost: {nash_total_cost:.4f}")
         print(f"Social Optimum total cost: {social_opt['total_cost']:.4f}")
-        print(f"Price of Anarchy: {price_of_anarchy:.4f}")
+        print(f"Equilibrium cost ratio: {price_of_anarchy} ({scope})")
         print(f"Efficiency Loss: {nash_total_cost - social_opt['total_cost']:.4f}")
         
         if self.num_agents > 2:
