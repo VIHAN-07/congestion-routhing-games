@@ -1,5 +1,7 @@
 # Working Interactive UI - Summary
 
+> Legacy educational UI documentation: simulated/hard-coded charts, UI assertions and ESS labels are not verified research evidence. See [independent audit](audit/REPORT.md).
+
 ## ✅ All Issues Fixed - Fully Working Now!
 
 ### What Was Fixed:

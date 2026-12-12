@@ -23,8 +23,9 @@ class LearningDynamics:
     Simulate various learning dynamics in congestion games.
     """
     
-    def __init__(self, game):
+    def __init__(self, game, seed=0):
         self.game = game
+        self.rng = np.random.default_rng(seed)
         self.num_agents = game.num_agents
         self.num_routes = game.num_routes
     
@@ -43,7 +44,7 @@ class LearningDynamics:
         print(f"Simulating reinforcement learning over {num_rounds} rounds...")
         
         # Initialize Q-values for each agent and route
-        q_values = np.random.normal(0, 0.1, (self.num_agents, self.num_routes))
+        q_values = self.rng.normal(0, 0.1, (self.num_agents, self.num_routes))
         
         # Track history
         strategy_history = []
@@ -55,9 +56,9 @@ class LearningDynamics:
             chosen_routes = []
             
             for agent_idx in range(self.num_agents):
-                if random.random() < exploration_rate:
+                if self.rng.random() < exploration_rate:
                     # Explore: choose random route
-                    route = random.randint(0, self.num_routes - 1)
+                    route = self.rng.integers(self.num_routes)
                 else:
                     # Exploit: choose route with highest Q-value
                     route = np.argmax(q_values[agent_idx])
@@ -72,7 +73,7 @@ class LearningDynamics:
             agent_costs = []
             for agent_idx in range(self.num_agents):
                 agent_route = chosen_routes[agent_idx]
-                cost = self.game.cost_function(route_counts[agent_route])
+                cost = self.game.costs[agent_route, route_counts[agent_route]]
                 agent_costs.append(cost)
                 
                 # Update Q-value with negative cost (since we want to minimize cost)
@@ -100,7 +101,7 @@ class LearningDynamics:
     
     def regret_minimization(self, num_rounds=1000):
         """
-        Simulate regret minimization learning.
+        Simulate external-regret matching (empirical coarse correlated equilibrium diagnostic, not CE guarantee).
         
         Args:
             num_rounds (int): Number of rounds to simulate
@@ -132,7 +133,7 @@ class LearningDynamics:
                     # Uniform random if no positive regrets
                     probabilities = np.ones(self.num_routes) / self.num_routes
                 
-                route = np.random.choice(self.num_routes, p=probabilities)
+                route = self.rng.choice(self.num_routes, p=probabilities)
                 chosen_routes.append(route)
             
             # Calculate costs and regrets
@@ -144,7 +145,7 @@ class LearningDynamics:
             
             for agent_idx in range(self.num_agents):
                 agent_route = chosen_routes[agent_idx]
-                actual_cost = self.game.cost_function(route_counts[agent_route])
+                actual_cost = self.game.costs[agent_route, route_counts[agent_route]]
                 
                 # Calculate regret for each possible route
                 for route in range(self.num_routes):
@@ -153,7 +154,7 @@ class LearningDynamics:
                     alt_route_counts[agent_route] -= 1
                     alt_route_counts[route] += 1
                     
-                    alt_cost = self.game.cost_function(alt_route_counts[route])
+                    alt_cost = self.game.costs[route, alt_route_counts[route]]
                     regret = actual_cost - alt_cost
                     round_regrets[agent_idx, route] = regret
                 
@@ -168,6 +169,7 @@ class LearningDynamics:
             'strategy_history': strategy_history,
             'regret_history': regret_history,
             'cumulative_regret': cumulative_regret,
+            'max_average_external_regret': float(max(0,cumulative_regret.max()/num_rounds)),
             'final_strategies': chosen_routes,
             'total_rounds': num_rounds
         }
@@ -178,8 +180,9 @@ class EvolutionaryGameAnalysis:
     Evolutionary game theory analysis for congestion games.
     """
     
-    def __init__(self, game):
+    def __init__(self, game, seed=0):
         self.game = game
+        self.rng = np.random.default_rng(seed)
         self.num_agents = game.num_agents
         self.num_routes = game.num_routes
     
@@ -213,8 +216,9 @@ class EvolutionaryGameAnalysis:
             
             for route in range(self.num_routes):
                 # Expected cost if an agent uses this route
-                expected_congestion = population[route] * self.num_agents
-                expected_cost = self.game.cost_function(expected_congestion)
+                from scipy.stats import binom
+                pmf = binom.pmf(np.arange(self.num_agents), self.num_agents-1, population[route])
+                expected_cost = pmf @ self.game.costs[route,1:]
                 fitness[route] = -expected_cost  # Negative cost = fitness
             
             # Calculate average fitness
@@ -225,8 +229,8 @@ class EvolutionaryGameAnalysis:
                 dpdt = population[route] * (fitness[route] - avg_fitness)
                 population[route] += dt * dpdt
             
-            # Ensure population stays normalized and non-negative
-            population = np.maximum(population, 1e-10)
+            # Project an Euler step onto the nonnegative orthant. This is a numerical heuristic.
+            population = np.maximum(population, 0)
             population = population / np.sum(population)
             
             # Record history
@@ -242,7 +246,7 @@ class EvolutionaryGameAnalysis:
     
     def evolutionary_stable_strategy(self):
         """
-        Find evolutionarily stable strategies (ESS).
+        Find candidate attractors; this does not establish evolutionary stability.
         
         Returns:
             dict: ESS analysis results
@@ -255,7 +259,7 @@ class EvolutionaryGameAnalysis:
         num_trials = 20
         for trial in range(num_trials):
             # Random initial population
-            initial_pop = np.random.dirichlet(np.ones(self.num_routes))
+            initial_pop = self.rng.dirichlet(np.ones(self.num_routes))
             
             result = self.replicator_dynamics(initial_population=initial_pop, time_steps=2000)
             final_pop = result['final_population']
@@ -272,7 +276,8 @@ class EvolutionaryGameAnalysis:
         
         return {
             'ess_candidates': ess_candidates,
-            'num_equilibria': len(ess_candidates)
+            'num_equilibria': len(ess_candidates),
+            'scope': 'numerical attractor candidates, not proven ESS or exhaustive equilibria'
         }
 
 
@@ -281,8 +286,9 @@ class MechanismDesign:
     Mechanism design to improve efficiency in congestion games.
     """
     
-    def __init__(self, game):
+    def __init__(self, game, seed=0):
         self.game = game
+        self.rng = np.random.default_rng(seed)
         self.num_agents = game.num_agents
         self.num_routes = game.num_routes
     
@@ -298,26 +304,17 @@ class MechanismDesign:
         # Get social optimum
         social_opt = self.game.calculate_social_optimum()
         
-        # Calculate marginal externality costs
-        taxes = {}
-        
-        for route in range(self.num_routes):
-            route_usage = social_opt['route_distribution'][route]
-            
-            if route_usage > 0:
-                # Marginal cost imposed on others by one additional user
-                current_cost = self.game.cost_function(route_usage)
-                marginal_cost = self.game.cost_function(route_usage + 1)
-                
-                # Tax should equal the marginal externality
-                marginal_externality = (route_usage + 1) * marginal_cost - route_usage * current_cost - marginal_cost
-                taxes[route] = max(0, marginal_externality)
-            else:
-                taxes[route] = 0
+        # Atomic load-dependent marginal externality on the other n-1 users.
+        tax_schedule = {r: [0.0] + [float((n-1)*(self.game.costs[r,n]-self.game.costs[r,n-1]))
+                                    for n in range(1,self.num_agents+1)]
+                        for r in range(self.num_routes)}
+        taxes = {r: tax_schedule[r][social_opt['route_distribution'][r]] for r in range(self.num_routes)}
         
         return {
             'social_optimum': social_opt,
             'pigouvian_taxes': taxes,
+            'load_dependent_tax_schedule': tax_schedule,
+            'scope': 'marginal-cost toll; global implementation not guaranteed',
             'tax_revenue': sum(taxes[route] * social_opt['route_distribution'][route] 
                              for route in range(self.num_routes))
         }
@@ -344,8 +341,8 @@ class MechanismDesign:
             
             if optimal_usage > nash_usage:
                 # Subsidize under-used routes
-                subsidy_per_user = (self.game.cost_function(nash_usage) - 
-                                  self.game.cost_function(optimal_usage)) * 0.5
+                subsidy_per_user = (self.game.costs[route,optimal_usage] - 
+                                  self.game.costs[route,nash_usage]) * 0.5
                 subsidies[route] = max(0, subsidy_per_user)
             else:
                 subsidies[route] = 0
@@ -357,8 +354,9 @@ class MechanismDesign:
         
         return {
             'subsidies': subsidies,
+            'scope': 'illustrative subsidy proposal; realized equilibrium not evaluated',
             'total_subsidy_cost': total_subsidy_cost,
-            'efficiency_gain': efficiency_gain,
+            'efficiency_gain': efficiency_gain,  # potential gain if optimum attained
             'net_benefit': efficiency_gain - total_subsidy_cost
         }
 
@@ -390,7 +388,7 @@ def run_advanced_analysis(game, scenario_name="Default"):
     results['reinforcement_learning'] = rl_results
     
     print(f"Reinforcement Learning:")
-    print(f"  Final route distribution: {[rl_results['route_usage_history'][-1].count(i) for i in range(game.num_routes)]}")
+    print(f"  Final route distribution: {rl_results['route_usage_history'][-1]}")
     print(f"  Average final cost: {np.mean(rl_results['final_costs']):.2f}")
     
     # Regret minimization

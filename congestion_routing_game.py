@@ -19,7 +19,8 @@ import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
 import nashpy as nash
-from itertools import product, combinations_with_replacement
+from itertools import product
+from math import comb
 from scipy.optimize import minimize
 import warnings
 import os
@@ -36,7 +37,7 @@ class CongestionRoutingGame:
     costs that increase with the number of agents using the same route.
     """
     
-    def __init__(self, num_agents, num_routes, cost_function=None):
+    def __init__(self, num_agents, num_routes, cost_function=None, *, route_cost_functions=None):
         """
         Initialize the congestion routing game.
         
@@ -46,6 +47,10 @@ class CongestionRoutingGame:
             cost_function (callable): Function to calculate cost based on congestion
                                     Default: quadratic cost function
         """
+        if not isinstance(num_agents, (int, np.integer)) or not isinstance(num_routes, (int, np.integer)) or min(num_agents, num_routes) < 1:
+            raise ValueError("positive integer agent and route counts required")
+        if route_cost_functions is not None and (cost_function is not None or len(route_cost_functions) != num_routes):
+            raise ValueError("provide either a common cost function or one function per route")
         self.num_agents = num_agents
         self.num_routes = num_routes
         
@@ -55,6 +60,11 @@ class CongestionRoutingGame:
         else:
             self.cost_function = cost_function
             
+        self.route_cost_functions = tuple(route_cost_functions) if route_cost_functions is not None else (self.cost_function,) * num_routes
+        self.costs = np.array([[f(k) for k in range(num_agents + 1)] for f in self.route_cost_functions], dtype=float)
+        if not np.all(np.isfinite(self.costs)) or np.any(self.costs < 0):
+            raise ValueError("costs must be finite and nonnegative")
+
         # Generate all possible strategy profiles (only for smaller games)
         if num_routes ** num_agents <= 100_000 and num_agents * num_routes ** num_agents <= 500_000:  # Bound exponential enumeration
             self.strategy_profiles = list(product(range(num_routes), repeat=num_agents))
@@ -96,7 +106,7 @@ class CongestionRoutingGame:
                         else:
                             chosen_route = j
                             
-                        cost = self.cost_function(route_counts[chosen_route])
+                        cost = self.costs[chosen_route, route_counts[chosen_route]]
                         matrix[i, j] = -cost  # Negative because nashpy expects utilities, not costs
                         
                 payoff_matrices.append(matrix)
@@ -111,7 +121,7 @@ class CongestionRoutingGame:
                     
                     # Calculate cost for this agent given the strategy profile
                     agent_route = profile[agent_idx]
-                    cost = self.cost_function(route_counts[agent_route])
+                    cost = self.costs[agent_route, route_counts[agent_route]]
                     costs[profile] = cost
                 
                 payoff_matrices.append(costs)
@@ -148,7 +158,12 @@ class CongestionRoutingGame:
             expected_payoff1 = np.sum(strategy1 @ A @ strategy2.T)
             expected_payoff2 = np.sum(strategy1 @ B @ strategy2.T)
             
+            regret = max(np.max(A @ strategy2) - expected_payoff1,
+                         np.max(strategy1 @ B) - expected_payoff2)
+            if regret > 1e-8:
+                continue
             results.append({
+                'max_deviation_gain': float(regret),
                 'equilibrium_id': i + 1,
                 'strategy_player1': strategy1,
                 'strategy_player2': strategy2,
@@ -158,371 +173,177 @@ class CongestionRoutingGame:
         
         return results
     
-    def best_response_dynamics(self, max_iterations=1000, tolerance=1e-6):
-        """
-        Find Nash equilibrium using best response dynamics for n-agent games.
-        
-        Args:
-            max_iterations (int): Maximum number of iterations
-            tolerance (float): Convergence tolerance
-            
-        Returns:
-            dict: Final strategy profile and costs
-        """
-        print(f"\nSolving {self.num_agents}-agent game using best response dynamics...")
-        
-        # Initialize with random strategy profile
-        current_profile = [np.random.randint(0, self.num_routes) for _ in range(self.num_agents)]
-        
-        for iteration in range(max_iterations):
-            old_profile = current_profile.copy()
-            
-            # Each agent best responds to others' strategies
-            for agent_idx in range(self.num_agents):
-                best_route = self._find_best_response(agent_idx, current_profile)
-                current_profile[agent_idx] = best_route
-            
-            # Check for convergence
-            if current_profile == old_profile:
-                print(f"Converged after {iteration + 1} iterations")
-                converged = True
-                iterations = iteration + 1
+    def profile_costs(self, profile):
+        counts = np.bincount(profile, minlength=self.num_routes)
+        return self.costs[np.asarray(profile), counts[profile]]
+
+    def deviation_gain(self, profile):
+        """Maximum unilateral cost reduction at a pure profile."""
+        counts = np.bincount(profile, minlength=self.num_routes)
+        return max(float(self.costs[r, counts[r]] - min(
+            self.costs[j, counts[j] + (j != r)] for j in range(self.num_routes)))
+            for r in np.flatnonzero(counts))
+
+    def best_response_dynamics(self, max_iterations=1000, tolerance=1e-9, *, seed=0, initial_profile=None):
+        """Sequential strict improvement; ties retain the current route."""
+        if max_iterations < 1 or tolerance < 0:
+            raise ValueError("invalid iteration limit or tolerance")
+        rng = np.random.default_rng(seed)
+        profile = list(rng.integers(self.num_routes, size=self.num_agents)) if initial_profile is None else list(initial_profile)
+        if len(profile) != self.num_agents or any(not isinstance(r, (int, np.integer)) or not 0 <= r < self.num_routes for r in profile):
+            raise ValueError("invalid initial profile")
+        counts = np.bincount(profile, minlength=self.num_routes)
+        moves = 0
+        potential_history = [self.potential(counts)]
+        for iteration in range(1, max_iterations + 1):
+            for i, current in enumerate(profile):
+                counts[current] -= 1
+                options = self.costs[np.arange(self.num_routes), counts + 1]
+                best = int(np.argmin(options))
+                if options[current] - options[best] > tolerance:
+                    profile[i] = best
+                    moves += 1
+                counts[profile[i]] += 1
+            potential_history.append(self.potential(counts))
+            if self.deviation_gain(profile) <= tolerance:
                 break
-        else:
-            print(f"Did not converge after {max_iterations} iterations")
-            converged = False
-            iterations = max_iterations
-        
-        # Calculate final costs
-        route_counts = [0] * self.num_routes
-        for route_choice in current_profile:
-            route_counts[route_choice] += 1
-        
-        agent_costs = []
-        for agent_idx in range(self.num_agents):
-            agent_route = current_profile[agent_idx]
-            cost = self.cost_function(route_counts[agent_route])
-            agent_costs.append(cost)
-        
-        return {
-            'strategy_profile': current_profile,
-            'route_distribution': route_counts,
-            'agent_costs': agent_costs,
-            'total_cost': sum(agent_costs),
-            'converged': converged,
-            'iterations': iterations,
-            'equilibrium': current_profile  # Add this for compatibility with UI
-        }
-    
+        costs = self.profile_costs(profile)
+        gain = self.deviation_gain(profile)
+        return {'strategy_profile': list(map(int, profile)), 'route_distribution': counts.tolist(),
+                'agent_costs': costs.tolist(), 'total_cost': float(costs.sum()),
+                'converged': gain <= tolerance, 'iterations': iteration, 'moves': moves,
+                'max_deviation_gain': gain, 'potential_history': potential_history,
+                'equilibrium': list(map(int, profile))}
+
+    def potential(self, counts):
+        """Rosenthal potential (atomic singleton congestion game)."""
+        return float(sum(self.costs[r, 1:n+1].sum() for r, n in enumerate(counts)))
+
     def _find_best_response(self, agent_idx, current_profile):
-        """
-        Find the best response for a given agent to others' strategies.
-        
-        Args:
-            agent_idx (int): Index of the agent
-            current_profile (list): Current strategy profile
-            
-        Returns:
-            int: Best route choice for the agent
-        """
-        best_route = 0
-        best_cost = float('inf')
-        
-        for route in range(self.num_routes):
-            # Create temporary profile with agent's new choice
-            temp_profile = current_profile.copy()
-            temp_profile[agent_idx] = route
-            
-            # Count agents on each route
-            route_counts = [0] * self.num_routes
-            for route_choice in temp_profile:
-                route_counts[route_choice] += 1
-            
-            # Calculate agent's cost for this choice
-            cost = self.cost_function(route_counts[route])
-            
-            if cost < best_cost:
-                best_cost = cost
-                best_route = route
-        
-        return best_route
-    
+        counts = np.bincount(current_profile, minlength=self.num_routes)
+        current = current_profile[agent_idx]
+        counts[current] -= 1
+        options = self.costs[np.arange(self.num_routes), counts + 1]
+        return current if options[current] == options.min() else int(np.argmin(options))
+
     def calculate_social_optimum(self):
-        """
-        Calculate the social optimum (minimum total cost) allocation.
-        
-        Returns:
-            dict: Social optimum allocation and costs
-        """
-        print("Calculating social optimum...")
-        
-        if self.strategy_profiles is None:
-            # For large games, use heuristic approach
-            return self._heuristic_social_optimum()
-        
-        min_total_cost = float('inf')
-        best_profile = None
-        
-        # Try all possible strategy profiles
-        for profile in self.strategy_profiles:
-            # Count agents on each route
-            route_counts = [0] * self.num_routes
-            for route_choice in profile:
-                route_counts[route_choice] += 1
-            
-            # Calculate total social cost
-            total_cost = 0
-            for route_idx, count in enumerate(route_counts):
-                if count > 0:
-                    # Total cost for this route = count * cost_per_agent
-                    route_cost = count * self.cost_function(count)
-                    total_cost += route_cost
-            
-            if total_cost < min_total_cost:
-                min_total_cost = total_cost
-                best_profile = profile
-        
-        # Calculate individual costs for the optimal profile
-        route_counts = [0] * self.num_routes
-        for route_choice in best_profile:
-            route_counts[route_choice] += 1
-        
-        agent_costs = []
-        for agent_idx in range(self.num_agents):
-            agent_route = best_profile[agent_idx]
-            cost = self.cost_function(route_counts[agent_route])
-            agent_costs.append(cost)
-        
-        return {
-            'strategy_profile': best_profile,
-            'route_distribution': route_counts,
-            'agent_costs': agent_costs,
-            'total_cost': min_total_cost,
-            'average_cost': min_total_cost / self.num_agents
-        }
-    
+        """Exact dynamic program over load allocations, O(routes * agents^2)."""
+        n, k = self.num_agents, self.num_routes
+        if k * (n + 1)**2 > 20_000_000:
+            raise ValueError("exact dynamic programming budget exceeded")
+        previous = np.full(n+1, np.inf)
+        previous[0] = 0
+        choices = np.zeros((k, n+1), dtype=int)
+        for route in range(k):
+            current = np.full(n+1, np.inf)
+            for total in range(n+1):
+                loads = np.arange(total+1)
+                values = previous[total-loads] + loads * self.costs[route, loads]
+                best = int(np.argmin(values))
+                current[total] = values[best]
+                choices[route, total] = best
+            previous = current
+        counts = [0]*k
+        remaining = n
+        for route in reversed(range(k)):
+            counts[route] = int(choices[route, remaining])
+            remaining -= counts[route]
+        profile = [r for r, count in enumerate(counts) for _ in range(count)]
+        costs = self.profile_costs(profile)
+        return {'strategy_profile': profile, 'route_distribution': counts, 'agent_costs': costs.tolist(),
+                'total_cost': float(costs.sum()), 'average_cost': float(costs.mean()), 'exact': True}
+
+    def pure_equilibrium_extrema(self, max_allocations=100_000):
+        """Exact extrema among pure NE across anonymous load allocations, if within budget."""
+        n, k = self.num_agents, self.num_routes
+        count = comb(n+k-1, k-1)
+        if count > max_allocations or k > 100:
+            raise ValueError(f"{count} load allocations exceed enumeration budget")
+        def allocations(remaining, routes):
+            if routes == 1:
+                yield (remaining,)
+            else:
+                for load in range(remaining+1):
+                    for tail in allocations(remaining-load, routes-1):
+                        yield (load,) + tail
+        equilibria = []
+        for counts in allocations(n,k):
+            if all(self.costs[r, counts[r]] <= self.costs[j, counts[j]+1] + 1e-9
+                   for r in range(k) if counts[r] for j in range(k) if j != r):
+                equilibria.append((float(sum(counts[r]*self.costs[r,counts[r]] for r in range(k))), counts))
+        if not equilibria:
+            raise RuntimeError("no pure equilibrium found")
+        return {'min_cost': min(equilibria)[0], 'max_cost': max(equilibria)[0],
+                'min_loads': min(equilibria)[1], 'max_loads': max(equilibria)[1],
+                'equilibrium_load_count': len(equilibria), 'allocations_examined': count}
+
     def compare_nash_vs_social_optimum(self):
-        """
-        Compare Nash equilibrium with social optimum.
-        
-        Returns:
-            dict: Comparison results including price of anarchy
-        """
-        print("\nComparing Nash Equilibrium vs Social Optimum")
-        print("=" * 50)
-        
-        # Get Nash equilibrium
+        """Compare a certified equilibrium with exact optimum; distinguish pure/global scope."""
+        social_opt = self.calculate_social_optimum()
+        pure = self.best_response_dynamics()
+        if not pure['converged']:
+            raise RuntimeError("best response did not reach certified equilibrium")
+        try:
+            extrema = self.pure_equilibrium_extrema()
+        except ValueError:
+            extrema = None
         if self.num_agents == 2:
             nash_results = self.solve_two_agent_game()
             if not nash_results:
-                raise RuntimeError('No equilibrium returned by support enumeration')
-            nash_total_cost = max(eq['expected_cost_player1'] + eq['expected_cost_player2']
-                                  for eq in nash_results)
+                raise RuntimeError("support enumeration returned no certified equilibrium")
+            total = max(eq['expected_cost_player1'] + eq['expected_cost_player2'] for eq in nash_results)
+            scope = 'maximum over returned two-agent equilibria (enumeration may be incomplete in degeneracy)'
         else:
-            nash_results = self.best_response_dynamics()
-            nash_total_cost = nash_results['total_cost']
-        
-        # Get social optimum
-        social_opt = self.calculate_social_optimum()
-        
-        # Calculate price of anarchy
-        price_of_anarchy = (nash_total_cost / social_opt['total_cost']
-                            if social_opt['total_cost'] > 0 else None)
-        scope = ('maximum over enumerated two-agent equilibria; degenerate games may be incomplete'
-                 if self.num_agents == 2 else 'single observed equilibrium / computed optimum; not a global PoA')
-        
-        comparison = {
-            'nash_equilibrium': nash_results,
-            'social_optimum': social_opt,
-            'nash_total_cost': nash_total_cost,
-            'social_optimal_cost': social_opt['total_cost'],
-            'price_of_anarchy': price_of_anarchy,
-            'price_of_anarchy_scope': scope,
-            'efficiency_loss': nash_total_cost - social_opt['total_cost']
-        }
-        
-        print(f"Nash Equilibrium total cost: {nash_total_cost:.4f}")
-        print(f"Social Optimum total cost: {social_opt['total_cost']:.4f}")
-        print(f"Equilibrium cost ratio: {price_of_anarchy} ({scope})")
-        print(f"Efficiency Loss: {nash_total_cost - social_opt['total_cost']:.4f}")
-        
-        if self.num_agents > 2:
-            print(f"Nash route distribution: {nash_results['route_distribution']}")
-        print(f"Social optimal route distribution: {social_opt['route_distribution']}")
-        
-        return comparison
-    
-    def _heuristic_social_optimum(self):
-        """
-        Heuristic approach to find social optimum for large games.
-        
-        Returns:
-            dict: Approximate social optimum
-        """
-        print("Using heuristic approach for large game social optimum...")
-        
-        # Start with equal distribution
-        agents_per_route = self.num_agents // self.num_routes
-        remainder = self.num_agents % self.num_routes
-        
-        route_counts = [agents_per_route] * self.num_routes
-        
-        # Distribute remainder agents
-        for i in range(remainder):
-            route_counts[i] += 1
-        
-        # Try to improve by moving agents between routes
-        improved = True
-        iterations = 0
-        max_iterations = 100
-        
-        while improved and iterations < max_iterations:
-            improved = False
-            iterations += 1
-            
-            for from_route in range(self.num_routes):
-                for to_route in range(self.num_routes):
-                    if from_route == to_route or route_counts[from_route] <= 0:
-                        continue
-                    
-                    # Calculate current total cost
-                    current_cost = sum(count * self.cost_function(count) 
-                                     for count in route_counts)
-                    
-                    # Try moving one agent
-                    new_counts = route_counts.copy()
-                    new_counts[from_route] -= 1
-                    new_counts[to_route] += 1
-                    
-                    new_cost = sum(count * self.cost_function(count) 
-                                 for count in new_counts)
-                    
-                    if new_cost < current_cost:
-                        route_counts = new_counts
-                        improved = True
-                        break
-                
-                if improved:
-                    break
-        
-        # Create strategy profile
-        profile = []
-        for route_idx, count in enumerate(route_counts):
-            profile.extend([route_idx] * count)
-        
-        # Calculate individual costs
-        agent_costs = []
-        for agent_idx in range(self.num_agents):
-            agent_route = profile[agent_idx]
-            cost = self.cost_function(route_counts[agent_route])
-            agent_costs.append(cost)
-        
-        total_cost = sum(agent_costs)
-        
-        return {
-            'strategy_profile': profile,
-            'route_distribution': route_counts,
-            'agent_costs': agent_costs,
-            'total_cost': total_cost,
-            'average_cost': total_cost / self.num_agents
-        }
-    
+            nash_results = pure
+            total = pure['total_cost']
+            scope = 'one certified pure equilibrium / exact optimum; not global PoA'
+        optimal = social_opt['total_cost']
+        return {'nash_equilibrium': nash_results, 'social_optimum': social_opt,
+                'nash_total_cost': total, 'social_optimal_cost': optimal,
+                'price_of_anarchy': total/optimal if optimal > 0 else None,
+                'price_of_anarchy_scope': scope, 'efficiency_loss': total-optimal,
+                'pure_extrema': extrema,
+                'pure_price_of_anarchy': extrema['max_cost']/optimal if extrema and optimal > 0 else None}
+
+    def expected_route_costs(self, strategies, agent):
+        """Exact E[c(1+X)] for Poisson-binomial X, not c(E[1+X])."""
+        strategies = np.asarray(strategies, dtype=float)
+        if strategies.shape != (self.num_agents,self.num_routes) or np.any(strategies < 0) or not np.allclose(strategies.sum(axis=1),1):
+            raise ValueError("invalid independent mixed strategies")
+        result = []
+        for route in range(self.num_routes):
+            distribution = np.array([1.0])
+            for i in range(self.num_agents):
+                if i != agent:
+                    p = strategies[i,route]
+                    distribution = np.convolve(distribution, [1-p,p])
+            result.append(float(distribution @ self.costs[route,1:]))
+        return np.array(result)
+
     def mixed_strategy_solver(self, max_iterations=1000, learning_rate=0.1):
-        """
-        Solve for mixed strategy Nash equilibrium using fictitious play.
-        
-        Args:
-            max_iterations (int): Maximum number of iterations
-            learning_rate (float): Learning rate for strategy updates
-            
-        Returns:
-            dict: Mixed strategy equilibrium and convergence info
-        """
-        print(f"Computing mixed strategy equilibrium using fictitious play...")
-        
-        # Initialize mixed strategies (uniform distribution)
-        strategies = []
-        for agent_idx in range(self.num_agents):
-            strategy = np.ones(self.num_routes) / self.num_routes
-            strategies.append(strategy)
-        
-        # Track strategy evolution
-        strategy_history = []
-        
-        for iteration in range(max_iterations):
-            old_strategies = [s.copy() for s in strategies]
-            strategy_history.append([s.copy() for s in strategies])
-            
-            # Each agent updates their strategy based on expected payoffs
-            for agent_idx in range(self.num_agents):
-                # Calculate expected payoffs for each route
-                route_payoffs = np.zeros(self.num_routes)
-                
-                for route in range(self.num_routes):
-                    # Calculate expected cost if this agent chooses this route
-                    expected_cost = 0
-                    
-                    # Consider all possible strategy profiles of other agents
-                    other_strategies = strategies[:agent_idx] + strategies[agent_idx+1:]
-                    
-                    # Simplified calculation: assume others play their current mixed strategies
-                    expected_route_counts = np.zeros(self.num_routes)
-                    expected_route_counts[route] += 1  # This agent on the route
-                    
-                    # Add expected counts from other agents
-                    for other_agent_idx, other_strategy in enumerate(other_strategies):
-                        for other_route in range(self.num_routes):
-                            expected_route_counts[other_route] += other_strategy[other_route]
-                    
-                    # Calculate expected cost for this agent
-                    expected_cost = self.cost_function(expected_route_counts[route])
-                    route_payoffs[route] = -expected_cost  # Negative because we want to minimize cost
-                
-                # Update strategy using softmax/logit response
-                exp_payoffs = np.exp(learning_rate * route_payoffs)
-                new_strategy = exp_payoffs / np.sum(exp_payoffs)
-                strategies[agent_idx] = new_strategy
-            
-            # Check for convergence
-            converged = True
-            for agent_idx in range(self.num_agents):
-                if np.linalg.norm(strategies[agent_idx] - old_strategies[agent_idx]) > 1e-6:
-                    converged = False
-                    break
-            
-            if converged:
-                print(f"Mixed strategy equilibrium converged after {iteration + 1} iterations")
+        """Damped logit-response iteration; only report Nash when exploitability is small."""
+        if max_iterations < 1 or learning_rate <= 0:
+            raise ValueError("positive iterations and inverse temperature required")
+        strategies = np.full((self.num_agents,self.num_routes), 1/self.num_routes)
+        history = [strategies.copy()]
+        for iteration in range(1,max_iterations+1):
+            old = strategies.copy()
+            for i in range(self.num_agents):
+                logits = -learning_rate * self.expected_route_costs(strategies,i)
+                weights = np.exp(logits-logits.max())
+                strategies[i] = .5*strategies[i]+.5*weights/weights.sum()
+            history.append(strategies.copy())
+            if np.max(np.abs(strategies-old)) <= 1e-9:
                 break
-        else:
-            print(f"Mixed strategy solver did not converge after {max_iterations} iterations")
-        
-        # Calculate expected costs
-        expected_costs = []
-        for agent_idx in range(self.num_agents):
-            agent_strategy = strategies[agent_idx]
-            expected_cost = 0
-            
-            for route in range(self.num_routes):
-                # Expected number of agents on this route
-                expected_count = agent_strategy[route]
-                for other_agent_idx in range(self.num_agents):
-                    if other_agent_idx != agent_idx:
-                        expected_count += strategies[other_agent_idx][route]
-                
-                route_cost = self.cost_function(expected_count)
-                expected_cost += agent_strategy[route] * route_cost
-            
-            expected_costs.append(expected_cost)
-        
-        return {
-            'mixed_strategies': strategies,
-            'expected_costs': expected_costs,
-            'total_expected_cost': sum(expected_costs),
-            'convergence_iterations': iteration + 1 if converged else max_iterations,
-            'converged': converged,
-            'strategy_history': strategy_history
-        }
-    
+        route_costs = np.array([self.expected_route_costs(strategies,i) for i in range(self.num_agents)])
+        costs = (strategies*route_costs).sum(axis=1)
+        regret = np.maximum(0.0, costs-route_costs.min(axis=1))
+        return {'mixed_strategies': strategies, 'expected_costs': costs.tolist(),
+                'total_expected_cost': float(costs.sum()), 'max_deviation_gain': float(regret.max()),
+                'convergence_iterations': iteration, 'converged': bool(regret.max()<=1e-8),
+                'fixed_point_converged': bool(np.max(np.abs(strategies-old)) <= 1e-9),
+                'strategy_history': history}
+
     def analyze_convergence(self, results_history):
         """
         Analyze convergence properties of the algorithm.

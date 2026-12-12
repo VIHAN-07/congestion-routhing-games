@@ -1,5 +1,7 @@
 # 🚗 Nash Equilibrium for Congestion Routing Games - Web Interface
 
+> Legacy educational UI documentation: simulated/hard-coded charts, UI assertions and ESS labels are not verified research evidence. See [independent audit](audit/REPORT.md).
+
 ## 🎯 Interactive Web Dashboard
 
 This Streamlit web application provides an interactive interface to explore and analyze congestion routing games, Nash equilibria, and various game theory algorithms.

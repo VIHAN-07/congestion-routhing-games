@@ -1,0 +1,11 @@
+{
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "scipy": "1.17.0",
+  "nashpy": "0.0.43",
+  "arguments": {
+    "out": "audit/results",
+    "seeds": 20
+  },
+  "scope": "fixed synthetic games; not empirical traffic"
+}

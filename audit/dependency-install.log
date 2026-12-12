@@ -1,0 +1,30 @@
+Defaulting to user installation because normal site-packages is not writeable
+Collecting nashpy
+  Downloading nashpy-0.0.43-py3-none-any.whl.metadata (6.7 kB)
+Collecting pytest
+  Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+Requirement already satisfied: numpy>=1.21.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from nashpy) (2.3.5)
+Requirement already satisfied: scipy>=0.19.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from nashpy) (1.17.0)
+Collecting networkx>=3.0.0 (from nashpy)
+  Downloading networkx-3.7-py3-none-any.whl.metadata (6.7 kB)
+Collecting deprecated>=1.2.14 (from nashpy)
+  Downloading deprecated-3.0.1-py3-none-any.whl.metadata (6.5 kB)
+Collecting iniconfig>=2 (from pytest)
+  Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+Requirement already satisfied: packaging>=24 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from pytest) (26.4)
+Collecting pluggy<2,>=1.6 (from pytest)
+  Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+Requirement already satisfied: pygments>=2.15 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from pytest) (2.21.0)
+Collecting wrapt<3,>=1.16 (from deprecated>=1.2.14->nashpy)
+  Downloading wrapt-2.5.2-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (7.6 kB)
+Downloading nashpy-0.0.43-py3-none-any.whl (32 kB)
+Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+Downloading deprecated-3.0.1-py3-none-any.whl (22 kB)
+Downloading wrapt-2.5.2-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (250 kB)
+Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Downloading networkx-3.7-py3-none-any.whl (2.1 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.1/2.1 MB 27.9 MB/s  0:00:00
+Installing collected packages: wrapt, pluggy, networkx, iniconfig, pytest, deprecated, nashpy
+
+Successfully installed deprecated-3.0.1 iniconfig-2.3.1 nashpy-0.0.43 networkx-3.7 pluggy-1.7.0 pytest-9.2.0 wrapt-2.5.2

@@ -49,6 +49,7 @@ st.markdown("""
 def main():
     # Main title
     st.markdown('<h1 class="main-header">🚗 Nash Equilibrium for Congestion Routing Games</h1>', unsafe_allow_html=True)
+    st.warning("Educational demo only. Some charts use hard-coded or simulated values, not measured experimental evidence. For verified results see PROJECT_SUMMARY.md and audit/results/.")
     st.markdown("### Interactive Computational Framework for Multi-Agent Strategic Route Selection")
     
     # Try to import modules dynamically
@@ -360,7 +361,7 @@ def show_nash_demo(modules_available):
         
         ⚖️ **Efficiency**:
         - Nash equilibrium may not be socially optimal
-        - Price of Anarchy measures efficiency loss
+        - Observed equilibrium cost ratio measures efficiency loss
         """)
         
         # Metrics display
@@ -373,7 +374,7 @@ def show_nash_demo(modules_available):
         
         with col_metric2:
             st.metric("Social Optimum Cost", "18.2")
-            st.metric("Price of Anarchy", "1.40")
+            st.metric("Observed equilibrium cost ratio", "1.40")
 
 def show_algorithm_visualization():
     st.markdown("## 📈 Algorithm Visualization")

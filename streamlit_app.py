@@ -95,6 +95,7 @@ st.markdown("""
 def main():
     # Main title
     st.markdown('<h1 class="main-header">🚗 Nash Equilibrium for Congestion Routing Games</h1>', unsafe_allow_html=True)
+    st.warning("Educational demo only. Some charts use hard-coded or simulated values, not measured experimental evidence. For verified results see PROJECT_SUMMARY.md and audit/results/.")
     st.markdown("### Interactive Computational Framework for Multi-Agent Strategic Route Selection")
     
     # Sidebar navigation
@@ -420,7 +421,7 @@ def show_nash_analysis():
         🎯 **Pure Strategy**: Each agent chooses exactly one route
         🎲 **Mixed Strategy**: Agents randomize over routes
         ⚖️ **Social Optimum**: System-wide cost minimization
-        📉 **Price of Anarchy**: Efficiency loss ratio
+        📉 **Observed equilibrium cost ratio**: Efficiency loss ratio
         """)
         
         # Comparison section
@@ -434,7 +435,7 @@ def show_nash_analysis():
                 # This would call your comparison method
                 st.write("**Nash Equilibrium Cost:** Computed...")
                 st.write("**Social Optimum Cost:** Computed...")
-                st.write("**Price of Anarchy:** Ratio calculated...")
+                st.write("**Observed equilibrium cost ratio:** Ratio calculated...")
                 
                 # Create a sample comparison chart
                 categories = ['Nash Equilibrium', 'Social Optimum']
@@ -455,7 +456,7 @@ def show_nash_analysis():
                 
                 # Price of anarchy
                 poa = costs[0] / costs[1]
-                st.metric("Price of Anarchy", f"{poa:.2f}")
+                st.metric("Observed equilibrium cost ratio", f"{poa:.2f}")
                 
             except Exception as e:
                 st.error(f"Comparison error: {e}")
@@ -536,7 +537,7 @@ def show_advanced_algorithms():
         st.markdown("Finding probabilistic strategies for complex equilibria.")
         
         if st.button("Compute Mixed Strategy Equilibrium"):
-            st.info("🎲 Computing mixed strategy equilibrium using fictitious play...")
+            st.info("🎲 Computing a logit-response candidate; check deviation gain...")
             
             # Create sample mixed strategy visualization
             strategies = ['Route 1', 'Route 2']
@@ -571,7 +572,7 @@ def show_advanced_algorithms():
     
     with tabs[2]:
         st.markdown("### Fictitious Play Algorithm")
-        st.markdown("Learning algorithm that converges to mixed Nash equilibria.")
+        st.markdown("Illustrative curve only; not a computed equilibrium or convergence guarantee.")
         
         rounds = st.slider("Simulation Rounds", 50, 500, 200)
         
@@ -1211,148 +1212,15 @@ def show_mechanism_design():
             st.success("✅ Road pricing achieves highest social welfare with lowest individual costs!")
 
 def show_performance_benchmarks():
-    st.markdown("## 📋 Performance Benchmarks & Scalability")
-    
-    st.markdown("### Algorithm Performance Comparison")
-    
-    benchmark_type = st.selectbox(
-        "Benchmark Type:",
-        ["⏱️ Computation Time", "💾 Memory Usage", "🎯 Convergence Rate", "📊 Scalability Analysis"]
-    )
-    
-    if benchmark_type == "⏱️ Computation Time":
-        col1, col2 = st.columns([1, 1])
-        
-        with col1:
-            if st.button("Run Performance Benchmark"):
-                with st.spinner("Running benchmarks..."):
-                    # Simulate performance data
-                    algorithms = ['Analytical (2-agent)', 'Best Response', 'Fictitious Play', 'Q-Learning', 'Replicator Dynamics']
-                    
-                    # Sample computation times (milliseconds)
-                    small_game_times = [0.5, 2.3, 45.2, 150.8, 89.4]
-                    medium_game_times = [None, 12.7, 234.5, 890.2, 445.6]  # Analytical not applicable
-                    large_game_times = [None, 156.3, 1250.7, 4500.3, 2340.8]
-                    
-                    # Create performance comparison
-                    fig = go.Figure()
-                    
-                    game_sizes = ['Small (2-5 agents)', 'Medium (6-10 agents)', 'Large (10+ agents)']
-                    
-                    for i, alg in enumerate(algorithms):
-                        times = [small_game_times[i], medium_game_times[i], large_game_times[i]]
-                        # Remove None values
-                        valid_sizes = [size for size, time in zip(game_sizes, times) if time is not None]
-                        valid_times = [time for time in times if time is not None]
-                        
-                        fig.add_trace(go.Scatter(
-                            x=valid_sizes,
-                            y=valid_times,
-                            mode='lines+markers',
-                            name=alg,
-                            line=dict(width=3)
-                        ))
-                    
-                    fig.update_layout(
-                        title="Algorithm Computation Time by Game Size",
-                        xaxis_title="Game Size",
-                        yaxis_title="Computation Time (ms)",
-                        yaxis_type="log",
-                        template="plotly_white",
-                        height=500
-                    )
-                    
-                    st.plotly_chart(fig, use_container_width=True)
-        
-        with col2:
-            st.markdown("#### Performance Insights")
-            st.markdown("""
-            **Key Findings:**
-            
-            📈 **Scalability:**
-            - Analytical methods: Limited to small games
-            - Best Response: Linear scaling
-            - Learning algorithms: Higher complexity but more flexible
-            
-            🚀 **Optimization Strategies:**
-            - Parallel computation for large games
-            - Approximation algorithms for real-time applications
-            - Caching for repeated computations
-            
-            ⚡ **Performance Tips:**
-            - Use analytical methods when possible (2-agent games)
-            - Best response for quick convergence
-            - Learning algorithms for realistic behavior modeling
-            """)
-            
-            # Performance metrics table
-            st.markdown("#### Benchmark Summary")
-            
-            perf_data = {
-                'Algorithm': ['Analytical', 'Best Response', 'Fictitious Play', 'Q-Learning'],
-                'Time Complexity': ['O(2^n)', 'O(n×k×iter)', 'O(rounds×n)', 'O(episodes×actions)'],
-                'Space Complexity': ['O(2^n)', 'O(n×k)', 'O(n×k)', 'O(states×actions)'],
-                'Convergence': ['Exact', 'Fast', 'Guaranteed', 'Approximate']
-            }
-            
-            df = pd.DataFrame(perf_data)
-            st.dataframe(df, use_container_width=True)
-    
-    elif benchmark_type == "📊 Scalability Analysis":
-        st.markdown("### Scalability Analysis")
-        
-        max_agents = st.slider("Maximum Agents to Test", 10, 100, 50)
-        
-        if st.button("Run Scalability Test"):
-            with st.spinner("Testing scalability..."):
-                # Generate scalability data
-                agent_counts = list(range(2, max_agents + 1, 5))
-                
-                # Simulate computation times (exponential growth for some algorithms)
-                best_response_times = [0.1 * n**1.2 for n in agent_counts]
-                learning_times = [0.5 * n**1.5 for n in agent_counts]
-                heuristic_times = [0.05 * n * np.log(n) for n in agent_counts]
-                
-                fig = go.Figure()
-                
-                fig.add_trace(go.Scatter(
-                    x=agent_counts, y=best_response_times,
-                    mode='lines+markers', name='Best Response Dynamics',
-                    line=dict(color='#1f77b4', width=3)
-                ))
-                
-                fig.add_trace(go.Scatter(
-                    x=agent_counts, y=learning_times,
-                    mode='lines+markers', name='Learning Algorithms',
-                    line=dict(color='#ff7f0e', width=3)
-                ))
-                
-                fig.add_trace(go.Scatter(
-                    x=agent_counts, y=heuristic_times,
-                    mode='lines+markers', name='Heuristic Methods',
-                    line=dict(color='#2ca02c', width=3)
-                ))
-                
-                fig.update_layout(
-                    title="Algorithm Scalability Analysis",
-                    xaxis_title="Number of Agents",
-                    yaxis_title="Computation Time (seconds)",
-                    yaxis_type="log",
-                    template="plotly_white",
-                    height=500
-                )
-                
-                st.plotly_chart(fig, use_container_width=True)
-                
-                # Scalability recommendations
-                st.markdown("#### Scalability Recommendations")
-                
-                if max_agents <= 20:
-                    st.success("✅ All algorithms perform well for this scale")
-                elif max_agents <= 50:
-                    st.warning("⚠️ Consider heuristic methods for faster computation")
-                else:
-                    st.error("🚨 Large scale requires specialized optimization techniques")
+    st.markdown("## Audited fixed-game benchmark")
+    from pathlib import Path
+    path = Path(__file__).resolve().parent / "audit" / "results" / "runs.csv"
+    if not path.exists():
+        st.info("Run python -m audit.run_experiment --out audit/local-run --seeds 20.")
+        return
+    frame = pd.read_csv(path)
+    st.caption("Measured cost ratios on synthetic games; not wall-clock or real-network measurements.")
+    st.dataframe(frame.groupby(["case","method"])["ratio_to_exact_optimum"].agg(["mean","min","max","count"]).reset_index())
 
 if __name__ == "__main__":
     main()

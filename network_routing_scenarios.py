@@ -33,26 +33,8 @@ class NetworkRoutingScenarios:
         print("- City: Moderate speed, less affected by congestion")  
         print("- Scenic: Slow but consistent travel time")
         
-        def traffic_cost(congestion):
-            """Traffic cost increases quadratically with congestion."""
-            base_times = {'highway': 20, 'city': 35, 'scenic': 45}  # Base travel times in minutes
-            
-            # Highway gets very congested
-            if hasattr(traffic_cost, 'route_type') and traffic_cost.route_type == 'highway':
-                return base_times['highway'] + 5 * (congestion ** 2)
-            # City has moderate congestion effects
-            elif hasattr(traffic_cost, 'route_type') and traffic_cost.route_type == 'city':
-                return base_times['city'] + 2 * congestion
-            # Scenic route is largely unaffected by congestion
-            else:
-                return base_times['scenic'] + 0.5 * congestion
-        
-        # For simplicity, use a general congestion cost
-        def general_traffic_cost(congestion):
-            """Simplified traffic cost function."""
-            return 20 + 3 * (congestion ** 1.5)
-        
-        game = CongestionRoutingGame(num_agents=10, num_routes=3, cost_function=general_traffic_cost)
+        game = CongestionRoutingGame(num_agents=10, num_routes=3, route_cost_functions=[
+            lambda x: 20 + 5*x*x, lambda x: 35 + 2*x, lambda x: 45 + .5*x])
         
         return {
             'game': game,
@@ -74,7 +56,7 @@ class NetworkRoutingScenarios:
         print("Data Center Routing Scenario")
         print("=" * 30)
         print("Scenario: 8 data flows choosing between 4 server paths")
-        print("- Each path has different bandwidth and latency characteristics")
+        print("- Illustrative identical latency functions (not calibrated paths)")
         print("- Cost increases with congestion (packet delay)")
         
         def network_latency_cost(congestion):
@@ -104,7 +86,7 @@ class NetworkRoutingScenarios:
         print("Supply Chain Routing Scenario")
         print("=" * 32)
         print("Scenario: 8 shipping companies choosing between 3 distribution routes")
-        print("- Routes differ in base cost, capacity, and congestion sensitivity")
+        print("- Illustrative identical cost functions (not calibrated capacities)")
         print("- Higher congestion leads to delays and additional costs")
         
         def shipping_cost(congestion):
@@ -135,7 +117,7 @@ class NetworkRoutingScenarios:
         print("Internet Routing Scenario")
         print("=" * 26)
         print("Scenario: 10 ISPs routing traffic through 5 backbone connections")
-        print("- Each backbone has different bandwidth and peering costs")
+        print("- Illustrative identical backbone cost functions")
         print("- Congestion affects both latency and monetary costs")
         
         def internet_cost(congestion):
@@ -210,7 +192,7 @@ def run_scenario_analysis(scenario_config):
     print(f"  Average cost per agent: ${social_opt['total_cost']/scenario_config['agents']:.2f}")
     
     print(f"\nEfficiency Analysis:")
-    print(f"  Price of Anarchy: {comparison['price_of_anarchy']:.3f}")
+    print(f"  Observed equilibrium cost ratio: {comparison['price_of_anarchy']:.3f}")
     print(f"  Efficiency Loss: ${comparison['efficiency_loss']:.2f}")
     print(f"  Efficiency Loss per agent: ${comparison['efficiency_loss']/scenario_config['agents']:.2f}")
     

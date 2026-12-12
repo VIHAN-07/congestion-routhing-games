@@ -65,7 +65,7 @@ def demo_large_game():
                               save_path="demo2_large_game.png")
     
     print("\nKey insights:")
-    print(f"- Price of Anarchy: {comparison['price_of_anarchy']:.3f}")
+    print(f"- Observed equilibrium cost ratio: {comparison['price_of_anarchy']:.3f}")
     print(f"- Efficiency Loss: {comparison['efficiency_loss']:.3f}")
     if comparison['price_of_anarchy'] > 1.001:
         print("- Nash equilibrium is inefficient compared to social optimum")
@@ -98,7 +98,7 @@ def demo_cost_function_comparison():
         
         print(f"  Nash total cost: {result['total_cost']:.2f}")
         print(f"  Social optimal cost: {comparison['social_optimum']['total_cost']:.2f}")
-        print(f"  Price of Anarchy: {comparison['price_of_anarchy']:.3f}")
+        print(f"  Observed equilibrium cost ratio: {comparison['price_of_anarchy']:.3f}")
         print(f"  Route distribution: {result['route_distribution']}")
     
     print("\nCOMPARISON SUMMARY:")

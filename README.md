@@ -1,5 +1,7 @@
 # Congestion Routing Game Implementation
 
+> **Audit status (2026-12-12):** See [corrected study](PROJECT_SUMMARY.md) and [reproducibility report](audit/REPORT.md). Historical demos are educational, not publication evidence. “Price of anarchy” in legacy outputs is a scoped observed equilibrium cost ratio.
+
 A comprehensive Python implementation of congestion routing games where multiple agents choose among several routes, and each agent's cost increases as more agents select the same route.
 
 ## Features
@@ -9,9 +11,9 @@ A comprehensive Python implementation of congestion routing games where multiple
 - **Nash Equilibrium Computation**: 
   - Analytical solutions for 2-agent games using nashpy
   - Best response dynamics for n-agent games
-  - Mixed strategy equilibrium using fictitious play
+  - Damped logit response with a unilateral-deviation check
 - **Social Optimum Analysis**: Calculate socially optimal allocations
-- **Price of Anarchy**: Measure efficiency loss between Nash and social optimum
+- **Scoped equilibrium ratio**: Compare a verified equilibrium with the exact optimum; bounded pure PoA is separately reported
 - **Learning Dynamics**: Reinforcement learning and regret minimization simulation
 - **Evolutionary Game Theory**: Replicator dynamics and evolutionary stable strategies
 - **Mechanism Design**: Pigouvian taxes and subsidization schemes
@@ -133,7 +135,7 @@ social_opt = game.calculate_social_optimum()
 
 # Compare Nash vs Social Optimum
 comparison = game.compare_nash_vs_social_optimum()
-print(f"Price of Anarchy: {comparison['price_of_anarchy']:.3f}")
+print(f"Observed equilibrium cost ratio: {comparison['price_of_anarchy']:.3f}")
 print(f"Efficiency Loss: {comparison['efficiency_loss']:.3f}")
 ```
 

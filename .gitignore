@@ -1,0 +1,4 @@
+
+# Local Python caches and test output
+__pycache__/
+.pytest_cache/

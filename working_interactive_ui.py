@@ -32,6 +32,7 @@ def main():
     )
 
     st.title("🎯 Interactive Game Theory Platform")
+    st.warning("Educational demo only. Some charts use hard-coded or simulated values, not measured experimental evidence. For verified results see PROJECT_SUMMARY.md and audit/results/.")
     st.markdown("*Real-time interactive game with full project functionality*")
 
     # Initialize session state
@@ -296,7 +297,7 @@ def main():
                         
                         st.write(f"**Nash Equilibrium Cost:** {nash_cost:.2f}")
                         st.write(f"**Social Optimum Cost:** {social_cost:.2f}")
-                        st.write(f"**Price of Anarchy:** {poa:.2f}")
+                        st.write(f"**Observed equilibrium cost ratio:** {poa:.2f}")
                         st.write(f"**Efficiency Loss:** {comparison['efficiency_loss']:.2f}")
                         
                         # Visualization
@@ -720,7 +721,7 @@ def main():
                 
                 with col1:
                     st.metric(
-                        "Price of Anarchy", 
+                        "Observed equilibrium cost ratio", 
                         f"{results['comparison']['price_of_anarchy']:.4f}",
                         help="Ratio of Nash cost to Social Optimum cost"
                     )
@@ -813,7 +814,7 @@ def main():
                         **Key Results:**
                         - Nash Cost: {results['nash']['total_cost']:.2f}
                         - Social Cost: {results['social']['total_cost']:.2f}
-                        - Price of Anarchy: {results['comparison']['price_of_anarchy']:.4f}
+                        - Observed equilibrium cost ratio: {results['comparison']['price_of_anarchy']:.4f}
                         - Efficiency Loss: {results['comparison']['efficiency_loss']:.2f}
                         
                         **Conclusion:**

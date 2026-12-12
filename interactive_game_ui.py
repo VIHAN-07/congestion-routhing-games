@@ -68,6 +68,7 @@ st.markdown("""
 
 def main():
     st.markdown('<h1 class="main-header">🎮 Interactive Congestion Routing Game</h1>', unsafe_allow_html=True)
+    st.warning("Educational demo only. Some charts use hard-coded or simulated values, not measured experimental evidence. For verified results see PROJECT_SUMMARY.md and audit/results/.")
     st.markdown("### Real-time Game with Full User Control & All Project Functionalities")
     
     if not modules_loaded:
@@ -419,7 +420,7 @@ def show_nash_equilibrium():
         if st.button("🎲 Compute Mixed Strategy Equilibrium", key="mixed_strategy"):
             with st.spinner("Computing mixed strategy equilibrium..."):
                 try:
-                    rounds = st.slider("Fictitious Play Rounds", 100, 2000, 500, key="fp_rounds")
+                    rounds = st.slider("Logit iteration rounds", 100, 2000, 500, key="fp_rounds")
                     
                     mixed_eq = game.mixed_strategy_solver(rounds=rounds)
                     
@@ -454,7 +455,7 @@ def show_nash_equilibrium():
                 except Exception as e:
                     st.error(f"Error computing mixed strategies: {e}")
         
-        # Price of Anarchy analysis
+        # Observed equilibrium cost ratio analysis
         st.markdown("### Efficiency Analysis")
         
         if st.button("⚖️ Compare Nash vs Social Optimum", key="poa_analysis"):
@@ -464,8 +465,8 @@ def show_nash_equilibrium():
                     
                     st.success("✅ Efficiency Analysis Complete!")
                     
-                    nash_cost = comparison.get('nash_cost', 0)
-                    social_cost = comparison.get('social_cost', 0)
+                    nash_cost = comparison['nash_total_cost']
+                    social_cost = comparison['social_optimal_cost']
                     poa = comparison.get('price_of_anarchy', 1)
                     
                     # Display metrics
@@ -476,7 +477,7 @@ def show_nash_equilibrium():
                     with col_metric2:
                         st.metric("Social Optimum Cost", f"{social_cost:.2f}")
                     with col_metric3:
-                        st.metric("Price of Anarchy", f"{poa:.2f}")
+                        st.metric("Observed equilibrium cost ratio", f"{poa:.2f}")
                     
                     # Efficiency visualization
                     fig = go.Figure(data=[
@@ -777,7 +778,7 @@ def show_evolutionary_analysis():
                     ess_result = evolutionary_analysis.find_ess()
                     
                     if ess_result['is_ess']:
-                        st.success("✅ Evolutionarily Stable Strategy Found!")
+                        st.success("✅ Numerical attractor candidate found (not certified ESS)!")
                         ess_strategy = ess_result['ess_strategy']
                         
                         # Display ESS
